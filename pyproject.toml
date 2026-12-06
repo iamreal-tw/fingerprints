@@ -1,0 +1,8 @@
+[project]
+name = "iamreal-fingerprints"
+version = "0.0.0"
+requires-python = ">=3.12"
+dependencies = ["opentimestamps-client==0.8.0"]
+
+[tool.uv]
+exclude-newer = "2026-11-29T00:00:00Z"

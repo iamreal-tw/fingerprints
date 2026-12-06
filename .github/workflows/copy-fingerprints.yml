@@ -3,19 +3,24 @@ name: Copy fingerprints
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Fingerprint operation
+        type: choice
+        default: dry-run
+        required: true
+        options:
+          - dry-run
+          - trial
+          - trial-upgrade-example
+          - production
       source_url:
-        description: Public fingerprint file URL
+        description: Public fingerprint file URL for dry-run
         type: string
-        required: true
         default: https://data.iamreal.tw/proof-log/fingerprints.jsonl
-      dry_run:
-        description: Validate without committing
-        type: boolean
-        default: true
-        required: true
-  # Enable this schedule when the production site launches.
-  # schedule:
-  #   - cron: '23 16 * * *' # 00:23 Taiwan time
+  schedule:
+    - cron: '27 16 * * *' # 00:27 Taiwan time, temporary ots-trial run
+    # Before launch, remove the trial cron above and enable production.
+    # - cron: '23 16 * * *' # 00:23 Taiwan time, production
 
 permissions:
   contents: write
@@ -26,53 +31,110 @@ concurrency:
 
 jobs:
   copy:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
     defaults:
       run:
         shell: bash
     env:
-      PRODUCTION_URL: https://data.iamreal.tw/proof-log/fingerprints.jsonl
-      SOURCE_URL: ${{ inputs.source_url }}
-      PUBLISH: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+      MODE: ${{ github.event_name == 'schedule' && fromJSON('{"27 16 * * *":"trial","23 16 * * *":"production"}')[github.event.schedule] || inputs.mode }}
+      DRY_RUN_URL: ${{ inputs.source_url }}
+      DATA_BRANCH: ${{ (github.event.schedule == '27 16 * * *' || inputs.mode == 'trial') && 'ots-trial' || 'main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: ${{ env.PUBLISH == 'true' }}
+          path: code
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.MODE != 'trial-upgrade-example'
+        with:
+          path: data
+          ref: ${{ env.DATA_BRANCH }}
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.23.4
 
-      - name: Test the fingerprint checker
-        run: node --test --test-concurrency=1 check-fingerprints.test.mjs
-
-      - name: Download fingerprint file
+      - name: Test the fingerprint and timestamp checks
+        working-directory: code
         run: |
-          url="${SOURCE_URL:-$PRODUCTION_URL}"
-          if [[ "$PUBLISH" == true && ( "$url" != "$PRODUCTION_URL" || "$GITHUB_REF" != refs/heads/main ) ]]; then
-            echo "Publishing requires the production URL and the main branch."
-            exit 1
-          fi
+          node --test --test-concurrency=1 check-fingerprints.test.mjs
+          python3 -m unittest -v test_timestamp_fingerprints.py
+
+      - name: Download and validate the fingerprint file
+        if: env.MODE != 'trial-upgrade-example'
+        run: |
+          case "$MODE:$DATA_BRANCH" in
+            dry-run:main)
+              url="$DRY_RUN_URL"
+              ;;
+            trial:ots-trial)
+              url='https://test-data.iamreal.tw/proof-log/fingerprints.jsonl'
+              ;;
+            production:main)
+              url='https://data.iamreal.tw/proof-log/fingerprints.jsonl'
+              ;;
+            *)
+              echo 'Unexpected fingerprint mode or branch.'
+              exit 1
+              ;;
+          esac
+          echo "TAIWAN_DATE=$(TZ=Asia/Taipei date +%F)" >> "$GITHUB_ENV"
           status="$(curl --disable --fail --silent --show-error --globoff --proto '=https' --max-time 60 \
             --output "$RUNNER_TEMP/fingerprints.jsonl" --write-out '%{response_code}' -- "$url")"
           if [[ "$status" != 200 ]]; then
             echo "Fingerprint download returned HTTP $status."
             exit 1
           fi
+          node code/check-fingerprints.mjs data/fingerprints.jsonl "$RUNNER_TEMP/fingerprints.jsonl"
 
-      - name: Validate format and saved lines
-        run: node check-fingerprints.mjs fingerprints.jsonl "$RUNNER_TEMP/fingerprints.jsonl"
-
-      - name: Commit and push new lines
-        if: env.PUBLISH == 'true'
+      - name: Install the locked OpenTimestamps client
+        if: env.MODE != 'dry-run'
+        working-directory: code
+        env:
+          UV_PYTHON_DOWNLOADS: never
         run: |
-          if cmp -s fingerprints.jsonl "$RUNNER_TEMP/fingerprints.jsonl"; then
-            echo "No new fingerprint lines."
+          archive="$RUNNER_TEMP/uv.tar.gz"
+          curl --disable --fail --silent --show-error --location --proto '=https' --max-time 60 \
+            --output "$archive" https://github.com/astral-sh/uv/releases/download/0.10.2/uv-x86_64-unknown-linux-gnu.tar.gz
+          echo "6aa4576c31f791c0b9d4739e256d07358d45e7535695287fec03cf6839e25512  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" --strip-components=1 --wildcards '*/uv'
+          "$RUNNER_TEMP/uv" sync --locked --no-build --python 3.12
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Stamp today and upgrade yesterday
+        if: env.MODE == 'trial' || env.MODE == 'production'
+        working-directory: code
+        run: |
+          uv run --no-sync python timestamp-fingerprints.py \
+            "$RUNNER_TEMP/fingerprints.jsonl" ../data/timestamps "$TAIWAN_DATE"
+
+      - name: Upgrade the public OpenTimestamps example
+        if: env.MODE == 'trial-upgrade-example'
+        working-directory: code
+        run: |
+          example="$RUNNER_TEMP/incomplete.txt.ots"
+          curl --disable --fail --silent --show-error --proto '=https' --max-time 60 \
+            --output "$example" https://raw.githubusercontent.com/opentimestamps/opentimestamps-client/f3a9e92e4dcb89ed93396d71ec808b3290a438c4/examples/incomplete.txt.ots
+          uv run --no-sync ots --no-cache upgrade "$example"
+          uv run --no-sync ots info "$example"
+
+      - name: Commit and push the fingerprint file and timestamps
+        if: env.MODE == 'trial' || env.MODE == 'production'
+        working-directory: data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP/fingerprints.jsonl" fingerprints.jsonl
+          git add -- fingerprints.jsonl timestamps/
+          if git diff --cached --quiet; then
+            echo 'No new fingerprints or timestamps.'
             exit 0
           fi
-          cp "$RUNNER_TEMP/fingerprints.jsonl" fingerprints.jsonl
-          git add -- fingerprints.jsonl
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -m '更新指紋檔'
-          git push origin HEAD:refs/heads/main
+            commit -m "更新 ${TAIWAN_DATE} 的指紋檔與時間戳記"
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+            push origin "HEAD:refs/heads/$DATA_BRANCH"
