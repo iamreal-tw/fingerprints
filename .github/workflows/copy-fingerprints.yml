@@ -82,7 +82,6 @@ jobs:
               exit 1
               ;;
           esac
-          echo "TAIWAN_DATE=$(TZ=Asia/Taipei date +%F)" >> "$GITHUB_ENV"
           status="$(curl --disable --fail --silent --show-error --globoff --proto '=https' --max-time 60 \
             --output "$RUNNER_TEMP/fingerprints.jsonl" --write-out '%{response_code}' -- "$url")"
           if [[ "$status" != 200 ]]; then
@@ -109,8 +108,14 @@ jobs:
         if: env.MODE == 'trial' || env.MODE == 'production'
         working-directory: code
         run: |
+          taiwan_date="$(TZ=Asia/Taipei date +%F)"
           uv run --no-sync python timestamp-fingerprints.py \
-            "$RUNNER_TEMP/fingerprints.jsonl" ../data/timestamps "$TAIWAN_DATE"
+            "$RUNNER_TEMP/fingerprints.jsonl" ../data/timestamps "$taiwan_date"
+          if [[ "$(TZ=Asia/Taipei date +%F)" != "$taiwan_date" ]]; then
+            echo 'The Taiwan date changed during timestamping.'
+            exit 1
+          fi
+          echo "TAIWAN_DATE=$taiwan_date" >> "$GITHUB_ENV"
 
       - name: Upgrade the public OpenTimestamps example
         if: env.MODE == 'trial-upgrade-example'

@@ -4,7 +4,7 @@ OpenTimestamps 證明可用來核對某天的指紋在比特幣區塊形成前�
 
 ## 核對已升級的時間戳記
 
-準備要核對的日期在 `fingerprints.jsonl` 的那一行、`timestamps/DATE.jsonl.ots`，以及已同步的本機 Bitcoin Core 節點。節點根據驗證過的比特幣主網鏈提供區塊頭。兩個檔案應從同一個分支取得，試跑資料使用 `ots-trial`。
+從同一個分支取得 `fingerprints.jsonl` 和指定日期的時間戳記 `timestamps/DATE.jsonl.ots`。核對試跑資料時，請從 `ots-trial` 取得。核對時也需要已同步的本機 Bitcoin Core 節點，以取得經驗證的比特幣主網區塊頭。
 
 在這個程式庫中用 Python 3.12 和 uv 執行以下指令。將 `2026-12-06` 換成要核對的日期。
 
@@ -20,9 +20,9 @@ uv run --no-sync ots --no-cache --no-default-whitelist verify \
 
 ## 執行排程
 
-在 GitHub Actions 開啟 **Copy fingerprints**，選擇 `main` 後執行 `trial`，即可手動跑一次試跑排程。選擇 `trial-upgrade-example` 可對 OpenTimestamps 官方的公開範例執行升級，結果留在工作流程的執行紀錄。試跑驗收後，移除 `copy-fingerprints.yml` 中試跑的 cron，再啟用正式的 cron。正式排程會在台灣時間 00:23 執行。
+在 GitHub Actions 開啟 **Copy fingerprints**，選擇 `main` 後執行 `trial`，即可手動執行一次試跑。選擇 `trial-upgrade-example` 可對 OpenTimestamps 官方的公開範例執行升級，結果留在工作流程的執行紀錄。試跑驗收後，移除 `copy-fingerprints.yml` 中試跑的 cron，再啟用正式的 cron。正式排程會在台灣時間 00:23 執行。
 
-日曆伺服器只會收到加過亂數的雜湊，升級完成後可以離線核對。如果蓋戳、升級或下載失敗，工作流程會公開失敗，該次不提交。之後的排程會繼續複製漏掉的指紋行，但只替執行當天的指紋加上時間戳記。尚未升級的戳仍依賴日曆伺服器。
+工作流程只會將加上亂數後計算的雜湊值傳送至日曆伺服器。時間戳記升級完成後，可以離線核對。如果加上時間戳記、升級或下載失敗，公開執行紀錄會顯示失敗，工作流程也不會提交這次更新。下一次成功執行時，工作流程仍會複製先前未提交的指紋行，但只會為執行當天的指紋加上時間戳記。尚未升級的時間戳記仍依賴日曆伺服器。
 
 在本機執行測試時，用以下指令核對指紋行的原始位元組，以及蓋戳與升級失敗時的結束代碼。測試不會連線至日曆伺服器。
 
