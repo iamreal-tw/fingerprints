@@ -16,7 +16,7 @@ uv run --no-sync ots --no-cache --no-default-whitelist verify \
   -f "$day.jsonl" "timestamps/$day.jsonl.ots"
 ```
 
-驗證通過時，工具會列出區塊和時間。區塊時間是指紋已經存在的約略最晚時間，精度約為數小時。證明只核對這一行是否已存在，無法判定由誰發布，也無法排除同一天有不同的指紋取得時間戳記。你可以保存公開指紋檔的版本，以便檢查同一天的內容是否不同。[指紋檔規格](https://github.com/iamreal-tw/iamreal/blob/main/spec/record.md#timestamping-a-fingerprint-line)
+驗證通過時，工具會列出區塊高度和日期。若要查區塊頭的時間，將 `HEIGHT` 換成工具列出的高度，執行 `bitcoin-cli getblockheader "$(bitcoin-cli getblockhash HEIGHT)"` 並查看 `time` 欄位。區塊時間是指紋已經存在的約略最晚時間，精度約為數小時。證明只核對這一行是否已存在，無法判定由誰發布，也無法排除同一天有不同的指紋取得時間戳記。你可以保存公開指紋檔的版本，以便檢查同一天的內容是否不同。[指紋檔規格](https://github.com/iamreal-tw/iamreal/blob/main/spec/record.md#timestamping-a-fingerprint-line)
 
 ## 執行排程
 
