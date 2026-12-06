@@ -1,0 +1,78 @@
+name: Copy fingerprints
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_url:
+        description: Public fingerprint file URL
+        type: string
+        required: true
+        default: https://data.iamreal.tw/proof-log/fingerprints.jsonl
+      dry_run:
+        description: Validate without committing
+        type: boolean
+        default: true
+        required: true
+  # Enable this schedule when the production site launches.
+  # schedule:
+  #   - cron: '23 16 * * *' # 00:23 Taiwan time
+
+permissions:
+  contents: write
+
+concurrency:
+  group: copy-fingerprints
+  cancel-in-progress: false
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    env:
+      PRODUCTION_URL: https://data.iamreal.tw/proof-log/fingerprints.jsonl
+      SOURCE_URL: ${{ inputs.source_url }}
+      PUBLISH: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: ${{ env.PUBLISH == 'true' }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.4
+
+      - name: Test the fingerprint checker
+        run: node --test --test-concurrency=1 check-fingerprints.test.mjs
+
+      - name: Download fingerprint file
+        run: |
+          url="${SOURCE_URL:-$PRODUCTION_URL}"
+          if [[ "$PUBLISH" == true && ( "$url" != "$PRODUCTION_URL" || "$GITHUB_REF" != refs/heads/main ) ]]; then
+            echo "Publishing requires the production URL and the main branch."
+            exit 1
+          fi
+          status="$(curl --disable --fail --silent --show-error --globoff --proto '=https' --max-time 60 \
+            --output "$RUNNER_TEMP/fingerprints.jsonl" --write-out '%{response_code}' -- "$url")"
+          if [[ "$status" != 200 ]]; then
+            echo "Fingerprint download returned HTTP $status."
+            exit 1
+          fi
+
+      - name: Validate format and saved lines
+        run: node check-fingerprints.mjs fingerprints.jsonl "$RUNNER_TEMP/fingerprints.jsonl"
+
+      - name: Commit and push new lines
+        if: env.PUBLISH == 'true'
+        run: |
+          if cmp -s fingerprints.jsonl "$RUNNER_TEMP/fingerprints.jsonl"; then
+            echo "No new fingerprint lines."
+            exit 0
+          fi
+          cp "$RUNNER_TEMP/fingerprints.jsonl" fingerprints.jsonl
+          git add -- fingerprints.jsonl
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m '更新指紋檔'
+          git push origin HEAD:refs/heads/main
