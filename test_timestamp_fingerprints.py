@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -12,7 +13,10 @@ OLDER = "2026-12-04"
 
 
 def fingerprint_line(day):
-    return f'{{"date":"{day}","count":0,"fingerprint":"{"0" * 64}"}}\n'.encode()
+    return (
+        f'{{"date":"{day}","count":0,"fingerprint":"{"0" * 64}",'
+        f'"redactions":0,"redactions_hash":"{sha256(b"").hexdigest()}"}}\n'
+    ).encode("ascii")
 
 
 class TimestampFingerprintsTest(TestCase):
@@ -32,7 +36,8 @@ class TimestampFingerprintsTest(TestCase):
             "command, name = sys.argv[-2:]\n"
             "path = Path(name)\n"
             "if command == 'stamp':\n"
-            "    path.with_suffix('.jsonl.ots').write_bytes(b'pending')\n"
+            "    from hashlib import sha256\n"
+            "    path.with_suffix('.jsonl.ots').write_bytes(sha256(path.read_bytes()).digest())\n"
             "elif command == 'upgrade':\n"
             "    path.with_suffix('.ots.bak').write_bytes(path.read_bytes())\n"
             "    path.write_bytes(b'upgraded')\n"
@@ -59,7 +64,10 @@ class TimestampFingerprintsTest(TestCase):
         result = self.run_timestamp()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.timestamps / f"{TODAY}.jsonl").read_bytes(), fingerprint_line(TODAY))
-        self.assertEqual((self.timestamps / f"{TODAY}.jsonl.ots").read_bytes(), b"pending")
+        self.assertEqual(
+            (self.timestamps / f"{TODAY}.jsonl.ots").read_bytes(),
+            sha256(fingerprint_line(TODAY)).digest(),
+        )
         self.assertEqual(self.yesterday.read_bytes(), b"upgraded")
         self.assertEqual(self.older.read_bytes(), b"pending")
         self.assertFalse(list(self.timestamps.glob("*.bak")))
