@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const linePattern = /^\{"date":"(\d{4}-\d{2}-\d{2})","count":(0|[1-9][0-9]*),"fingerprint":"([0-9a-f]{64})","redactions":(0|[1-9][0-9]*),"redactions_hash":"([0-9a-f]{64})"\}$/;
 const emptyFingerprint = "0".repeat(64);
 const emptyRedactionsHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
-function checkFingerprints(saved, downloaded) {
+export function checkFingerprints(saved, downloaded) {
   if (!downloaded.subarray(0, saved.length).equals(saved)) {
     throw new Error("Download changed or removed saved lines.");
   }
@@ -14,6 +15,7 @@ function checkFingerprints(saved, downloaded) {
     throw new Error(`Invalid fingerprint line ${lines.length + 1}: missing final LF.`);
   }
 
+  const checkpoints = [];
   let previousDate = "";
   let previousCount = 0n;
   let previousFingerprint = emptyFingerprint;
@@ -48,19 +50,24 @@ function checkFingerprints(saved, downloaded) {
       throw new Error(`${error}: the redaction hash changed for the same line count.`);
     }
 
+    checkpoints.push({ date, redactions, redactionsHash });
     previousDate = date;
     previousCount = count;
     previousFingerprint = fingerprint;
     previousRedactions = redactions;
     previousRedactionsHash = redactionsHash;
   }
+  return checkpoints;
 }
 
-try {
-  const [savedPath, downloadedPath] = process.argv.slice(2);
-  checkFingerprints(readFileSync(savedPath), readFileSync(downloadedPath));
-  console.log("Fingerprint file passed format and prefix validation.");
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+const isMain = import.meta.main ?? (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url));
+if (isMain) {
+  try {
+    const [savedPath, downloadedPath] = process.argv.slice(2);
+    checkFingerprints(readFileSync(savedPath), readFileSync(downloadedPath));
+    console.log("Fingerprint file passed format and prefix validation.");
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

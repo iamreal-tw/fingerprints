@@ -1,8 +1,8 @@
 # 證明紀錄指紋檔
 
-這個程式庫保存島民證明正式網站公布的指紋檔，供讀者比對。指紋代表從第 1 筆到公布時最後一筆的證明紀錄，也涵蓋這些紀錄的順序。指紋檔每天最多新增一行，依序寫入台灣日期、紀錄筆數、指紋，以及當天固定的遮蔽紀錄行數和雜湊。
+這個程式庫保存島民證明正式網站公布的指紋檔，以及指紋檔已固定的遮蔽紀錄，供讀者比對及復原。指紋代表從第 1 筆到公布時最後一筆的證明紀錄，也涵蓋這些紀錄的順序。指紋檔每天最多新增一行，依序寫入台灣日期、紀錄筆數、指紋，以及當天固定的遮蔽紀錄行數和雜湊。
 
-GitHub Actions 會在台灣時間午夜過後下載正式指紋檔，檢查檔案格式，並確認已保存的每一行都原樣保留在檔案開頭。工作流程會為當天的指紋加上 OpenTimestamps 時間戳記，若已有前一天的時間戳記，也會嘗試升級。這些步驟完成後才會提交更新。證明紀錄的獨立驗證另行執行。
+GitHub Actions 會在台灣時間午夜過後下載正式指紋檔，檢查檔案格式，並確認已保存的每一行都原樣保留在檔案開頭。接著核對遮蔽紀錄已固定的前綴。工作流程會為當天的指紋行加上 OpenTimestamps 時間戳記，若已有前一天的時間戳記，也會嘗試升級。這些步驟成功後，工作流程會一併提交指紋檔、遮蔽紀錄及時間戳記。證明紀錄的獨立驗證另行執行。
 
 正式指紋檔目前為空。正式網站收錄第一筆證明紀錄前，會啟用正式排程。[時間戳記的核對方式與排程說明](docs/timestamps.md)
 
@@ -20,9 +20,22 @@ GitHub Actions 會在台灣時間午夜過後下載正式指紋檔，檢查檔�
 
 如果 Cloudflare 上已公布的指紋被修改或移除，GitHub 上保留的版本可以用來比對。你也可以從第 1 筆開始，取到保存的指紋所列的筆數，重新計算指紋並與保存的值比對。如果指紋不同，這段證明紀錄的內容或順序就有差異。當天尚未公布的紀錄還沒有納入指紋。
 
-要核對遮蔽紀錄，請從保存的指紋行讀取 `redactions` 所列的行數 N，取公開檔案 `redactions.jsonl` 的前 N 行，連同每行結尾的換行計算 SHA-256，再與 `redactions_hash` 比對。行數不足或雜湊不同，都表示這一段無法與保存的指紋行對上。超過 N 的行要等往後的指紋行納入後，才能用同樣的方法核對。[指紋檔與遮蔽紀錄規格](https://github.com/iamreal-tw/iamreal/blob/main/spec/record.md#the-published-proof-log)
-
 指紋檔的 GitHub 版本仍在維護者的 GitHub 組織內。維護者可以改寫 GitHub 上的提交歷史。如果 Cloudflare 與 GitHub 的指紋檔都遭到改寫，改寫後的內容仍會和其他人先前保存的版本不一致。若沒有人保存舊的指紋，維護者仍可以重新計算整份指紋檔並更新這兩處的檔案，讀者便無法從這兩份檔案查出先前的指紋。詳見 [ADR-0027](https://github.com/iamreal-tw/iamreal/blob/main/docs/adr/0027-public-files-on-data-subdomain.md)。
+
+## 核對與復原遮蔽紀錄
+
+這個程式庫保存遮蔽紀錄的前 N 行。N 是最新指紋行的 `redactions` 所列的行數。每行公開日期、遮蔽或恢復動作、紀錄序號、平台及原因，遮蔽行還包括事件種類。檔案不含帳號名稱或匿名編號。N 為零時，工作流程直接保存空檔。N 大於零時，工作流程會從同一資料網域下載完整的遮蔽紀錄，再核對並截取前 N 行。下載上限為 64 MiB，與獨立驗證工具相同。 [遮蔽紀錄](redactions.jsonl)
+
+要核對某一天的遮蔽紀錄，請以你信任的指紋行為準。取遮蔽紀錄的前 N 行，連同每行結尾的 LF 計算 SHA-256，與指紋行的 `redactions_hash` 比對。行數不足或雜湊不同都表示資料與該指紋行不符。若要一次核對指紋檔中的每一天，請從同一個提交取得兩個檔案，使用 Node.js 22 執行下列指令。
+
+```sh
+scratch=$(mktemp -d)
+touch "$scratch/empty.jsonl"
+node check-redactions.mjs "$scratch/empty.jsonl" redactions.jsonl fingerprints.jsonl "$scratch/checked.jsonl"
+cmp redactions.jsonl "$scratch/checked.jsonl"
+```
+
+若來源和副本的遮蔽紀錄都缺少已固定的行，可以用上述方法核對這個程式庫的資料，再補回原始位元組。副本仍有部分前綴時，請先把指令的第一個參數換成副本的遮蔽紀錄，確認已有的位元組與要補回的前綴一致。請保留取得的版本供核對，並依復原手冊確認對應的證明紀錄及可能尚未固定的遮蔽。 [指紋檔與遮蔽紀錄規格](https://github.com/iamreal-tw/iamreal/blob/main/spec/record.md#the-published-proof-log) · [帳號拿不回來](https://github.com/iamreal-tw/iamreal/blob/main/docs/playbooks/recover-lost-account.md)
 
 ## 在本機檢查指紋檔
 
@@ -30,11 +43,11 @@ GitHub Actions 會在台灣時間午夜過後下載正式指紋檔，檢查檔�
 
 ```sh
 node check-fingerprints.mjs fingerprints.jsonl downloaded.jsonl
-node --test check-fingerprints.test.mjs
+node --test check-fingerprints.test.mjs check-redactions.test.mjs
 ```
 
 ## 測試指紋檔的格式交接
 
 測試網站清空證明紀錄後，`ots-trial` 保存的三欄指紋行會和新檔對不上。交接時會用帶日期的分支封存舊指紋檔、每日原始行和 OpenTimestamps 憑證。核對舊檔時，請使用封存分支內的檢查器和時間戳記。
 
-新的試跑分支 `ots-trial-redactions` 會從空的指紋檔開始，第一行採用清空後首次公布的台灣日期。台灣時間 00:27 的試跑排程會改為寫入這個分支。正式排程仍以 `main` 的指紋檔檢查已保存的位元組前綴。[維護者交接步驟](docs/trial-cutover.md)
+新的試跑分支 `ots-trial-redactions` 會從空的指紋檔與遮蔽紀錄開始，第一行採用清空後首次公布的台灣日期。台灣時間 00:27 的試跑排程會改為寫入這個分支。正式排程以 `main` 已保存的兩個檔案核對位元組前綴。[維護者交接步驟](docs/trial-cutover.md)
