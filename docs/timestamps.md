@@ -4,7 +4,7 @@ OpenTimestamps 證明可用來核對某天的指紋在比特幣區塊形成前�
 
 ## 核對已升級的時間戳記
 
-從同一個分支取得 `fingerprints.jsonl` 和指定日期的時間戳記 `timestamps/DATE.jsonl.ots`。核對試跑資料時，請從 `ots-trial` 取得。核對時也需要已同步的本機 Bitcoin Core 節點，以取得經驗證的比特幣主網區塊頭。
+從同一個分支取得 `fingerprints.jsonl` 和指定日期的時間戳記 `timestamps/DATE.jsonl.ots`。核對試跑資料時，請依[測試指紋檔的格式交接](../README.md#測試指紋檔的格式交接)選擇分支。核對時也需要已同步的本機 Bitcoin Core 節點，以取得經驗證的比特幣主網區塊頭。
 
 在這個程式庫中用 Python 3.12 和 uv 執行以下指令。將 `2026-12-06` 換成要核對的日期。
 

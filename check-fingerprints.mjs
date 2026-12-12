@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 
-const linePattern = /^\{"date":"(\d{4}-\d{2}-\d{2})","count":(0|[1-9][0-9]*),"fingerprint":"([0-9a-f]{64})"\}$/;
+const linePattern = /^\{"date":"(\d{4}-\d{2}-\d{2})","count":(0|[1-9][0-9]*),"fingerprint":"([0-9a-f]{64})","redactions":(0|[1-9][0-9]*),"redactions_hash":"([0-9a-f]{64})"\}$/;
 const emptyFingerprint = "0".repeat(64);
+const emptyRedactionsHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
 function checkFingerprints(saved, downloaded) {
   if (!downloaded.subarray(0, saved.length).equals(saved)) {
@@ -16,12 +17,14 @@ function checkFingerprints(saved, downloaded) {
   let previousDate = "";
   let previousCount = 0n;
   let previousFingerprint = emptyFingerprint;
+  let previousRedactions = 0n;
+  let previousRedactionsHash = emptyRedactionsHash;
   for (const [index, line] of lines.entries()) {
     const match = linePattern.exec(line);
     const error = `Invalid fingerprint line ${index + 1}`;
     if (!match) throw new Error(`${error}: expected the canonical JSONL form.`);
 
-    const [, date, countText, fingerprint] = match;
+    const [, date, countText, fingerprint, redactionsText, redactionsHash] = match;
     const day = new Date(date);
     if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== date) {
       throw new Error(`${error}: date does not exist.`);
@@ -33,9 +36,23 @@ function checkFingerprints(saved, downloaded) {
     if (count === previousCount && fingerprint !== previousFingerprint) {
       throw new Error(`${error}: the fingerprint changed for the same count.`);
     }
+
+    const redactions = BigInt(redactionsText);
+    if (redactions < previousRedactions) {
+      throw new Error(`${error}: redaction line counts must not decrease.`);
+    }
+    if (redactions === 0n && redactionsHash !== emptyRedactionsHash) {
+      throw new Error(`${error}: zero redaction lines require the SHA-256 of empty input.`);
+    }
+    if (redactions === previousRedactions && redactionsHash !== previousRedactionsHash) {
+      throw new Error(`${error}: the redaction hash changed for the same line count.`);
+    }
+
     previousDate = date;
     previousCount = count;
     previousFingerprint = fingerprint;
+    previousRedactions = redactions;
+    previousRedactionsHash = redactionsHash;
   }
 }
 
