@@ -38,6 +38,9 @@ function checkFingerprints(saved, downloaded) {
     }
 
     const redactions = BigInt(redactionsText);
+    if (count === 0n && redactions !== 0n) {
+      throw new Error(`${error}: redaction lines require proof records.`);
+    }
     if (redactions < previousRedactions) {
       throw new Error(`${error}: redaction line counts must not decrease.`);
     }
