@@ -31,9 +31,9 @@ test("accepts a download with new lines after the saved prefix", (t) => {
 });
 
 test("rejects a changed saved line even when the download grows", (t) => {
-  const changed = second.replace("2026-11-02", "2026-11-03");
-  const later = second.replace("2026-11-02", "2026-11-04");
-  const result = check(t, first + second, first + changed + later);
+  const changed = withRedactions.replace(redactionsHash, "c" + redactionsHash.slice(1));
+  const later = changed.replace("2026-11-03", "2026-11-04");
+  const result = check(t, first + withRedactions, first + changed + later);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /changed or removed saved lines/);
 });
@@ -57,7 +57,8 @@ test("accepts more redaction lines with the same proof record count", (t) => {
   assert.equal(result.status, 0, result.stderr);
 });
 
-for (const [description, contents] of [
+const canonicalFormError = /Invalid fingerprint line 2: expected the canonical JSONL form/;
+for (const [description, contents, expectedError = /Invalid fingerprint line 2/] of [
   ["a leading zero in count", second.replace('"count":1', '"count":01')],
   ["extra whitespace", second.replace(',"count"', ', "count"')],
   ["a missing LF", second.trimEnd()],
@@ -67,32 +68,37 @@ for (const [description, contents] of [
   ["uppercase hex", second.replace("aaaa", "AAAA")],
   ["a nonzero fingerprint for zero records", second.replace('"count":1', '"count":0')],
   ["a repeated date", first],
-]) {
-  test(`rejects ${description}`, (t) => {
-    const result = check(t, first, first + contents);
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Invalid fingerprint line 2/);
-  });
-}
-
-for (const [description, contents] of [
-  ["old three-field lines", second.replace(/,"redactions":.*(?=})/, "")],
-  ["a missing redactions field", second.replace(',"redactions":0', "")],
-  ["a missing redactions_hash field", second.replace(`,"redactions_hash":"${emptyRedactionsHash}"`, "")],
+  ["a decreasing date", second.replace("2026-11-02", "2026-10-31")],
+  ["a missing redactions field", second.replace(',"redactions":0', ""), canonicalFormError],
+  ["a missing redactions_hash field", second.replace(`,"redactions_hash":"${emptyRedactionsHash}"`, ""), canonicalFormError],
+  ["an extra field", second.replace("}", ',"extra":0}'), canonicalFormError],
   ["redaction fields out of order", second.replace(
     `"redactions":0,"redactions_hash":"${emptyRedactionsHash}"`,
     `"redactions_hash":"${emptyRedactionsHash}","redactions":0`,
-  )],
-  ["a leading zero in redactions", withRedactions.replace('"redactions":1', '"redactions":01')],
-  ["negative redactions", withRedactions.replace('"redactions":1', '"redactions":-1')],
-  ["uppercase redaction hash", withRedactions.replace(redactionsHash, redactionsHash.toUpperCase())],
+  ), canonicalFormError],
+  ["a leading zero in redactions", withRedactions.replace('"redactions":1', '"redactions":01'), canonicalFormError],
+  ["negative redactions", withRedactions.replace('"redactions":1', '"redactions":-1'), canonicalFormError],
+  ["uppercase redaction hash", withRedactions.replace(redactionsHash, redactionsHash.toUpperCase()), canonicalFormError],
 ]) {
   test(`rejects ${description}`, (t) => {
     const result = check(t, first, first + contents);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, /Invalid fingerprint line 2: expected the canonical JSONL form/);
+    assert.match(result.stderr, expectedError);
   });
 }
+
+test("rejects a three-field file even when it matches the saved copy", (t) => {
+  const legacy = first.replace(/,"redactions":.*(?=})/, "");
+  const result = check(t, legacy, legacy);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Invalid fingerprint line 1: expected the canonical JSONL form/);
+});
+
+test("rejects redaction lines with no proof records", (t) => {
+  const result = check(t, "", first.replace('"redactions":0', '"redactions":1'));
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Invalid fingerprint line 1: redaction lines require proof records/);
+});
 
 test("rejects a nonempty digest for zero redaction lines", (t) => {
   const result = check(t, "", first.replace(emptyRedactionsHash, redactionsHash));
