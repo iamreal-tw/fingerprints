@@ -50,4 +50,4 @@ node --test check-fingerprints.test.mjs check-redactions.test.mjs
 
 測試網站清空證明紀錄後，`ots-trial` 保存的三欄指紋行會和新檔對不上。交接時會用帶日期的分支封存舊指紋檔、每日原始行和 OpenTimestamps 憑證。核對舊檔時，請使用封存分支內的檢查器和時間戳記。
 
-新的試跑分支 `ots-trial-redactions` 會從空的指紋檔與遮蔽紀錄開始，第一行採用清空後首次公布的台灣日期。台灣時間 00:27 的試跑排程會改為寫入這個分支。正式排程以 `main` 已保存的兩個檔案核對位元組前綴。[維護者交接步驟](docs/trial-cutover.md)
+新的試跑分支 `ots-trial-redactions` 從空的指紋檔開始，第一行是清空後首次公布的台灣日期，台灣時間 00:27 的試跑排程寫入這個分支。這個分支建立時還沒有保存遮蔽紀錄，工作流程第一次在這個分支保存遮蔽紀錄時，會從空檔開始核對。正式排程以 `main` 已保存的兩個檔案核對位元組前綴。[維護者交接步驟](docs/trial-cutover.md)
