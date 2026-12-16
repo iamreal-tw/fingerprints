@@ -1,6 +1,6 @@
 # 證明紀錄指紋檔
 
-這個程式庫保存島民證明正式網站公布的指紋檔，以及指紋檔已固定的遮蔽紀錄，供讀者比對指紋及復原遮蔽紀錄。指紋代表從第 1 筆到公布時最後一筆的證明紀錄，也涵蓋這些紀錄的順序。指紋檔每天最多新增一行，依序寫入台灣日期、紀錄筆數、指紋，以及當天固定的遮蔽紀錄行數和雜湊。
+這個程式庫保存島民證明正式網站公布的指紋檔，以及指紋檔已固定的遮蔽紀錄，供讀者比對指紋及取回遮蔽紀錄。指紋代表從第 1 筆到公布時最後一筆的證明紀錄，也涵蓋這些紀錄的順序。指紋檔每天最多新增一行，依序寫入台灣日期、紀錄筆數、指紋，以及當天固定的遮蔽紀錄行數和雜湊。
 
 GitHub Actions 會在台灣時間午夜過後下載正式指紋檔，檢查檔案格式，並確認已保存的每一行都原樣保留在檔案開頭。接著，工作流程會核對遮蔽紀錄已固定的前綴。工作流程會為當天的指紋行加上 OpenTimestamps 時間戳記，若已有前一天的時間戳記，也會升級它。加上時間戳記或升級失敗時，排程會失敗，不提交這次更新。這些步驟成功後，工作流程會一併提交指紋檔、遮蔽紀錄及時間戳記。證明紀錄的獨立驗證另行執行。
 
@@ -26,7 +26,7 @@ GitHub Actions 會在台灣時間午夜過後下載正式指紋檔，檢查檔�
 
 這個程式庫保存遮蔽紀錄的前 N 行。N 是最新指紋行的 `redactions` 所列的行數。每行列出日期、遮蔽或恢復動作、紀錄序號、平台及原因，遮蔽行還列出事件種類。檔案不含帳號名稱或匿名編號。N 為零時，工作流程直接保存空檔。N 大於零時，工作流程會從同一資料網域下載完整的遮蔽紀錄，再核對並截取前 N 行。下載上限為 64 MiB，與獨立驗證工具相同。 [遮蔽紀錄](redactions.jsonl)
 
-要核對某一天的遮蔽紀錄，請以你信任的指紋行為準。取遮蔽紀錄的前 N 行，連同每行結尾的 LF 計算 SHA-256，與指紋行的 `redactions_hash` 比對。行數不足或雜湊不同都表示資料與該指紋行不符。若要一次核對指紋檔中的每一天，請從同一個提交取得 `fingerprints.jsonl` 和 `redactions.jsonl`，使用 Node.js 22 執行下列指令。
+要核對某一天的遮蔽紀錄，請以你信任的指紋行為準。從該行讀取 `redactions` 所列的行數 N，取遮蔽紀錄的前 N 行，連同每行結尾的 LF 計算 SHA-256，與該行的 `redactions_hash` 比對。行數不足或雜湊不同都表示資料與該指紋行不符。超過 N 的行要等往後的指紋行納入後，才能用同樣的方法核對。若要一次核對指紋檔中的每一天，請從同一個提交取得 `fingerprints.jsonl` 和 `redactions.jsonl`，使用 Node.js 22 執行下列指令。
 
 ```sh
 scratch=$(mktemp -d)
@@ -35,7 +35,7 @@ node check-redactions.mjs "$scratch/empty.jsonl" redactions.jsonl fingerprints.j
 cmp redactions.jsonl "$scratch/checked.jsonl"
 ```
 
-若資料網域和 Cloudflare 以外的副本上的遮蔽紀錄都缺少已固定的行，營運者可以用上述方法核對這個程式庫的資料，再把原始位元組補回去。副本仍有部分前綴時，請先把指令的第一個參數換成副本的遮蔽紀錄，確認已有的位元組與要補回的前綴一致。請保留從這個程式庫取得的遮蔽紀錄供核對，並依〈帳號拿不回來〉手冊確認對應的證明紀錄，以及可能尚未固定的遮蔽。 [指紋檔與遮蔽紀錄規格](https://github.com/iamreal-tw/iamreal/blob/main/spec/record.md#the-published-proof-log) · [帳號拿不回來](https://github.com/iamreal-tw/iamreal/blob/main/docs/playbooks/recover-lost-account.md)
+若資料網域和 Cloudflare 以外的副本上的遮蔽紀錄都缺少已固定的行，可以用上述方法核對這個程式庫的資料，再把原始位元組補回去。副本仍有部分前綴時，請先把指令的第一個參數換成副本的遮蔽紀錄，確認已有的位元組與要補回的前綴一致。請保留從這個程式庫取得的遮蔽紀錄供核對，並依〈帳號拿不回來〉手冊確認對應的證明紀錄，以及可能尚未固定的遮蔽。 [指紋檔與遮蔽紀錄規格](https://github.com/iamreal-tw/iamreal/blob/main/spec/record.md#the-published-proof-log) · [帳號拿不回來](https://github.com/iamreal-tw/iamreal/blob/main/docs/playbooks/recover-lost-account.md)
 
 ## 在本機檢查指紋檔
 
