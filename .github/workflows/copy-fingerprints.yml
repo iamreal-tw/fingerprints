@@ -18,9 +18,7 @@ on:
         type: string
         default: https://data.iamreal.tw/proof-log/fingerprints.jsonl
   schedule:
-    - cron: '27 16 * * *' # 00:27 Taiwan time, temporary ots-trial-redactions run
-    # Before launch, remove the trial cron above and enable production.
-    # - cron: '23 16 * * *' # 00:23 Taiwan time, production
+    - cron: '23 16 * * *' # 00:23 Taiwan time, production
 
 permissions:
   contents: write
