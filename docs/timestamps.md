@@ -20,7 +20,7 @@ uv run --no-sync ots --no-cache --no-default-whitelist verify \
 
 ## 執行排程
 
-在 GitHub Actions 開啟 **Copy fingerprints**，選擇 `main` 後執行 `trial`，即可手動執行一次試跑。選擇 `trial-upgrade-example` 可對 OpenTimestamps 官方的公開範例執行升級，結果留在工作流程的執行紀錄。試跑驗收後，移除 `copy-fingerprints.yml` 中試跑的 cron，再啟用正式的 cron。正式排程會在台灣時間 00:23 執行。
+在 GitHub Actions 開啟 **Copy fingerprints**，選擇 `main` 後執行 `trial`，即可手動執行一次試跑。選擇 `trial-upgrade-example` 可對 OpenTimestamps 官方的公開範例執行升級，結果留在工作流程的執行紀錄。試跑的 cron 已在正式排程啟用時移除。正式排程排定在台灣時間 00:23 執行，結果寫入 `main`。
 
 工作流程傳送至日曆伺服器的指紋資料，只有加上亂數後計算的雜湊值。時間戳記升級完成後，可以離線核對。如果加上時間戳記、升級或下載失敗，公開執行紀錄會顯示失敗，工作流程也不會提交這次更新。下一次成功執行時，工作流程仍會複製先前未提交的指紋行，但只會為執行當天的指紋加上時間戳記。尚未升級的時間戳記仍依賴日曆伺服器。
 
